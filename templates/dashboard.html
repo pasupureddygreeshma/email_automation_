@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Decision Tracking Dashboard{% endblock %}
+{% block page_subtitle %}Live KPI overview of sent emails and item-level approval progress{% endblock %}
+
+{% block content %}
+  <!-- Top 4 KPI Summary Cards -->
+  <section class="kpi-grid" aria-label="Key metrics">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Emails Sent</div>
+      <div class="kpi-value">{{ metrics.total_emails }}</div>
+    </div>
+
+    <div class="kpi-card kpi-approved">
+      <div class="kpi-label">Approved Items</div>
+      <div class="kpi-value" style="color: #166534;">{{ metrics.approved_items }}</div>
+    </div>
+
+    <div class="kpi-card kpi-pending">
+      <div class="kpi-label">Pending Items</div>
+      <div class="kpi-value" style="color: #92400e;">{{ metrics.pending_items }}</div>
+    </div>
+
+    <div class="kpi-card kpi-change">
+      <div class="kpi-label">Changes Requested</div>
+      <div class="kpi-value" style="color: #991b1b;">{{ metrics.change_requested_items }}</div>
+    </div>
+  </section>
+
+  <!-- Email & Item Progress Table -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Tracked Emails &amp; Approval Progress</h2>
+        <span class="text-muted" style="font-size: 0.82rem;">
+          Click <strong>Open / Track Decisions</strong> to analyze replies, review decisions, or draft follow-ups.
+        </span>
+      </div>
+      <a href="{{ url_for('compose') }}" class="btn btn-primary">+ Compose Email</a>
+    </div>
+
+    <div class="card-body" style="padding: 0;">
+      {% if emails %}
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Recipient</th>
+                <th>Subject</th>
+                <th>Sending Status</th>
+                <th>Item Progress</th>
+                <th>PDF</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for email in emails %}
+                {% set total = email.total_items or 0 %}
+                {% set approved = email.approved_count or 0 %}
+                {% set pending = email.pending_count or 0 %}
+                {% set changes = email.change_requested_count or 0 %}
+                <tr>
+                  <td style="white-space: nowrap;">{{ email.sent_date }}</td>
+                  <td>{{ email.recipient }}</td>
+                  <td style="font-weight: 600; color: var(--navy-primary);">{{ email.subject }}</td>
+                  <td>
+                    {% if 'Demo' in email.sending_status %}
+                      <span class="badge badge-pending">{{ email.sending_status }}</span>
+                    {% elif 'Failed' in email.sending_status %}
+                      <span class="badge badge-change-requested">{{ email.sending_status }}</span>
+                    {% else %}
+                      <span class="badge badge-approved">{{ email.sending_status }}</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if total > 0 and approved == total %}
+                      <span class="badge badge-all-approved">All Items Approved</span>
+                    {% elif total == 0 %}
+                      <span class="text-muted">No items</span>
+                    {% else %}
+                      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        <span style="font-weight: 600;">{{ approved }}/{{ total }} Approved</span>
+                        {% if pending > 0 %}
+                          <span class="badge badge-pending">{{ pending }} Pending</span>
+                        {% endif %}
+                        {% if changes > 0 %}
+                          <span class="badge badge-change-requested">{{ changes }} Change Req.</span>
+                        {% endif %}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if email.pdf_filename %}
+                      <a href="{{ url_for('download_pdf', filename=email.pdf_filename) }}"
+                         target="_blank"
+                         class="btn btn-secondary btn-sm">
+                        View PDF
+                      </a>
+                    {% else %}
+                      <span class="text-muted">&mdash;</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <a href="{{ url_for('email_detail', email_id=email.email_id) }}"
+                       class="btn btn-primary btn-sm">
+                      Open / Track Decisions
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <p style="font-size: 1rem; font-weight: 600; color: var(--navy-primary); margin-bottom: 6px;">
+            No tracked emails yet
+          </p>
+          <p style="margin-top: 0; margin-bottom: 16px;">
+            Compose your first email with checklist items to generate a PDF and start tracking decisions.
+          </p>
+          <a href="{{ url_for('compose') }}" class="btn btn-primary">+ Compose First Email</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

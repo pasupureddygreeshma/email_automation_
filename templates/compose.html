@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}Compose Email{% endblock %}
+{% block page_title %}Compose Email &amp; Checklist{% endblock %}
+{% block page_subtitle %}Send a single email or validated CSV batch with an auto-generated ReportLab PDF checklist{% endblock %}
+
+{% block content %}
+  <!-- Sending Mode Banner -->
+  {% if is_demo_mode %}
+    <div class="alert alert-warning mb-3">
+      <span>
+        <strong>Demo / Simulated Send Mode is ON:</strong>
+        Emails are validated, PDFs are generated in <code>generated_pdfs/</code>, and records are saved to SQLite
+        without connecting to an external mail server. Set <code>DEMO_MODE=false</code>, <code>SMTP_USER</code>, and
+        <code>SMTP_APP_PASSWORD</code> environment variables to enable optional Live SMTP.
+      </span>
+    </div>
+  {% else %}
+    <div class="alert alert-success mb-3">
+      <span>
+        <strong>Live SMTP Mode is ON:</strong>
+        Emails will be delivered via your configured environment SMTP server with the generated PDF checklist attached.
+      </span>
+    </div>
+  {% endif %}
+
+  <!-- Confirmation Panel after successful POST -->
+  {% if created_records %}
+    <div class="card mb-3">
+      <div class="card-header">
+        <h2 class="card-title">Generated Checklist PDF Preview</h2>
+        <span class="badge badge-pending">All items start as Pending</span>
+      </div>
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Recipient</th>
+                <th>Sending Status</th>
+                <th>PDF Checklist</th>
+                <th>Track Decisions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for rec in created_records %}
+                <tr>
+                  <td>#{{ rec.email_id }}</td>
+                  <td>{{ rec.recipient }}</td>
+                  <td><span class="badge badge-neutral">{{ rec.sending_status }}</span></td>
+                  <td>
+                    <a href="{{ url_for('download_pdf', filename=rec.pdf_filename) }}"
+                       target="_blank"
+                       class="btn btn-accent btn-sm">
+                      Open / Download PDF
+                    </a>
+                  </td>
+                  <td>
+                    <a href="{{ url_for('email_detail', email_id=rec.email_id) }}"
+                       class="btn btn-primary btn-sm">
+                      Open / Track Decisions
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Composer Form -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">New Tracked Email</h2>
+      <span class="text-muted" style="font-size: 0.82rem;">Every checklist item starts as <strong>Pending</strong></span>
+    </div>
+    <div class="card-body">
+      <form id="compose-form" method="POST" action="{{ url_for('compose') }}" enctype="multipart/form-data" novalidate>
+        <div class="form-grid-2">
+          <!-- Single Recipient -->
+          <div class="form-group">
+            <label for="recipient" class="form-label">Single Recipient Email</label>
+            <input
+              type="email"
+              id="recipient"
+              name="recipient"
+              class="form-control"
+              placeholder="reviewer@example.com"
+              value="{{ form_state.recipient if form_state else '' }}"
+            />
+            <div class="form-hint">Enter one email address, or upload a CSV file on the right for batch sending.</div>
+          </div>
+
+          <!-- CSV Upload -->
+          <div class="form-group">
+            <label for="csv_file" class="form-label">OR Upload Recipients CSV (optional)</label>
+            <input
+              type="file"
+              id="csv_file"
+              name="csv_file"
+              class="form-control"
+              accept=".csv,text/csv"
+            />
+            <div class="form-hint">
+              Allowed: <code>.csv</code> only, max <strong>2 MB</strong>. Supports an <code>email</code> column header
+              or single-column list. Malformed emails are automatically skipped.
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="subject" class="form-label">Subject *</label>
+          <input
+            type="text"
+            id="subject"
+            name="subject"
+            class="form-control"
+            placeholder="e.g., Milestone 1 Deliverables Review"
+            required
+            value="{{ form_state.subject if form_state else '' }}"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="message" class="form-label">Message Body *</label>
+          <textarea
+            id="message"
+            name="message"
+            class="form-control"
+            placeholder="Write a clear message asking the reviewer to confirm each checklist item..."
+            required
+          >{{ form_state.message if form_state else '' }}</textarea>
+        </div>
+
+        <!-- Dynamic Checklist Item Builder -->
+        <div class="form-group">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+            <label class="form-label" style="margin: 0;">Project Checklist Items * (included in generated PDF)</label>
+            <button type="button" id="add-item-btn" class="btn btn-secondary btn-sm">
+              + Add Project Item
+            </button>
+          </div>
+
+          <div id="checklist-items-container">
+            {% set items_to_render = (form_state.checklist_items if form_state and form_state.checklist_items else ['']) %}
+            {% for item in items_to_render %}
+              <div class="checklist-row">
+                <input
+                  type="text"
+                  name="items[]"
+                  class="form-control checklist-input"
+                  placeholder="e.g., Login page design"
+                  value="{{ item }}"
+                  required
+                />
+                <button type="button" class="btn btn-danger btn-sm remove-item-btn" title="Remove item">
+                  Remove
+                </button>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="form-hint">
+            Tip: Use short, clear names like <em>Login page design</em>, <em>Test report</em>, and <em>User guide</em>
+            so reply analysis matches them accurately later.
+          </div>
+        </div>
+
+        <div id="compose-client-error" class="alert alert-error mb-3" style="display: none;"></div>
+
+        <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+          <button type="submit" class="btn btn-primary">
+            Generate PDF &amp; Send Email
+          </button>
+          <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">
+            Back to Overview
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Recent Emails (Quick Verification Table) -->
+  {% if recent_emails %}
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Recently Created Emails</h2>
+        <span class="text-muted" style="font-size: 0.82rem;">Latest 5 saved in SQLite</span>
+      </div>
+      <div class="card-body" style="padding: 0;">
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Sent Date</th>
+                <th>Recipient</th>
+                <th>Subject</th>
+                <th>Status</th>
+                <th>Items</th>
+                <th>PDF</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for email in recent_emails %}
+                <tr>
+                  <td>{{ email.sent_date }}</td>
+                  <td>{{ email.recipient }}</td>
+                  <td>{{ email.subject }}</td>
+                  <td><span class="badge badge-neutral">{{ email.sending_status }}</span></td>
+                  <td>{{ email.approved_count or 0 }}/{{ email.total_items or 0 }} Approved</td>
+                  <td>
+                    {% if email.pdf_filename %}
+                      <a href="{{ url_for('download_pdf', filename=email.pdf_filename) }}"
+                         target="_blank"
+                         class="btn btn-secondary btn-sm">
+                        View PDF
+                      </a>
+                    {% else %}
+                      <span class="text-muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <a href="{{ url_for('email_detail', email_id=email.email_id) }}"
+                       class="btn btn-primary btn-sm">
+                      Open / Track Decisions
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endblock %}

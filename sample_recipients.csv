@@ -1,0 +1,5 @@
+name,email
+Alice,alice@example.com
+Bob,bob@college.edu
+DuplicateAlice,ALICE@example.com
+InvalidEntry,not-an-email

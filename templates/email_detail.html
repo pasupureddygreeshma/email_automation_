@@ -1,0 +1,319 @@
+{% extends "base.html" %}
+
+{% block title %}Track Decisions - {{ email.subject }}{% endblock %}
+{% block page_title %}Email &amp; Decision Review{% endblock %}
+{% block page_subtitle %}Review reply suggestions, confirm final item statuses, and inspect the append-only audit log{% endblock %}
+
+{% block content %}
+  <!-- Top Navigation & Overall Progress Banner -->
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm">&larr; Back to Overview</a>
+      <a href="{{ url_for('compose') }}" class="btn btn-secondary btn-sm">+ Compose New Email</a>
+    </div>
+
+    {% if all_approved %}
+      <span class="badge badge-all-approved">All Items Approved ({{ approved_count }}/{{ total_items }})</span>
+    {% else %}
+      <span class="badge badge-pending">{{ approved_count }}/{{ total_items }} Approved &bull; Human Review Required</span>
+    {% endif %}
+  </div>
+
+  <!-- 1. Original Sent Email Details -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Original Email Details (#{{ email.email_id }})</h2>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+        <span class="badge badge-neutral">{{ email.sending_status }}</span>
+        {% if email.pdf_filename %}
+          <a href="{{ url_for('download_pdf', filename=email.pdf_filename) }}"
+             target="_blank"
+             class="btn btn-accent btn-sm">
+            Open Checklist PDF
+          </a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="form-grid-2 mb-3">
+        <div>
+          <div class="text-muted" style="font-size: 0.78rem; text-transform: uppercase; font-weight: 600;">Recipient</div>
+          <div style="font-weight: 600; margin-top: 2px;">{{ email.recipient }}</div>
+        </div>
+        <div>
+          <div class="text-muted" style="font-size: 0.78rem; text-transform: uppercase; font-weight: 600;">Sent Date</div>
+          <div style="margin-top: 2px;">{{ email.sent_date }}</div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="text-muted" style="font-size: 0.78rem; text-transform: uppercase; font-weight: 600;">Subject</div>
+        <div style="font-weight: 600; font-size: 1.02rem; margin-top: 2px; color: var(--navy-primary);">{{ email.subject }}</div>
+      </div>
+
+      <div>
+        <div class="text-muted" style="font-size: 0.78rem; text-transform: uppercase; font-weight: 600; margin-bottom: 6px;">Message Body</div>
+        <div class="message-box">{{ email.message }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Paste Stakeholder Reply & Analyze -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Step 1: Analyze Receiver's Reply</h2>
+      <span class="badge badge-neutral">Suggestions only &mdash; nothing saved yet</span>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('email_detail', email_id=email.email_id) }}">
+        <input type="hidden" name="action" value="analyze" />
+        <div class="form-group">
+          <label for="reply_text" class="form-label">Paste the recipient's email reply below</label>
+          <textarea
+            id="reply_text"
+            name="reply_text"
+            class="form-control"
+            rows="4"
+            placeholder="Example: Login page design is approved. Please update the test report. The user guide is still under review."
+            required
+          >{{ reply_text or '' }}</textarea>
+          <div class="form-hint">
+            Our rule-based analyzer splits sentences and suggests statuses locally.
+            It <strong>never</strong> logs the reply body or saves approvals automatically.
+          </div>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="submit" class="btn btn-accent">Analyze Reply</button>
+          {% if analysis_performed %}
+            <a href="{{ url_for('email_detail', email_id=email.email_id) }}" class="btn btn-secondary">Clear Suggestions</a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. Decision Review Table (Human Confirmation & Override) -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Step 2: Review &amp; Save Item Decisions</h2>
+      {% if analysis_performed %}
+        <span class="badge badge-pending">Review suggestions below, then click Save Decisions</span>
+      {% else %}
+        <span class="text-muted" style="font-size: 0.82rem;">Manual update available anytime</span>
+      {% endif %}
+    </div>
+    <div class="card-body" style="padding: 0;">
+      {% if review_rows %}
+        <form method="POST" action="{{ url_for('email_detail', email_id=email.email_id) }}">
+          <input type="hidden" name="action" value="save_decisions" />
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Project Item</th>
+                  <th>Current Status</th>
+                  <th>Extracted Evidence Sentence</th>
+                  <th>Suggested Status</th>
+                  <th>Final Decision (Editable)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in review_rows %}
+                  <tr>
+                    <td style="font-weight: 600; color: var(--navy-primary);">
+                      {{ row.item_name }}
+                    </td>
+                    <td>
+                      <span class="badge {{ status_badge_class(row.current_status) }}">
+                        {{ row.current_status }}
+                      </span>
+                    </td>
+                    <td style="max-width: 340px;">
+                      {% if row.evidence_sentence %}
+                        <div class="evidence-quote">&ldquo;{{ row.evidence_sentence }}&rdquo;</div>
+                        {% if row.matched_cue %}
+                          <div class="form-hint" style="margin-top: 3px;">Matched rule: <em>{{ row.matched_cue }}</em></div>
+                        {% endif %}
+                      {% elif analysis_performed %}
+                        <span class="text-muted" style="font-style: italic;">No matching sentence found &mdash; review manually.</span>
+                      {% else %}
+                        <span class="text-muted">&mdash;</span>
+                      {% endif %}
+                      <input type="hidden" name="evidence_{{ row.item_id }}" value="{{ row.evidence_sentence }}" />
+                    </td>
+                    <td>
+                      <span class="badge {{ status_badge_class(row.suggested_status) }}">
+                        {{ row.suggested_status }}
+                      </span>
+                      <input type="hidden" name="suggested_status_{{ row.item_id }}" value="{{ row.suggested_status }}" />
+                    </td>
+                    <td>
+                      <select
+                        name="final_status_{{ row.item_id }}"
+                        class="form-control status-select"
+                        data-status-select
+                        aria-label="Final decision for {{ row.item_name }}"
+                      >
+                        {% for status in allowed_statuses %}
+                          <option value="{{ status }}" {% if row.selected_status == status %}selected{% endif %}>
+                            {{ status }}
+                          </option>
+                        {% endfor %}
+                      </select>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <div style="padding: 16px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background-color: #f8fafc;">
+            <span class="text-muted" style="font-size: 0.84rem;">
+              Saving creates a <strong>new audit record</strong> for each item without overwriting past history.
+            </span>
+            <button type="submit" class="btn btn-primary">
+              Save Decisions
+            </button>
+          </div>
+        </form>
+      {% else %}
+        <div class="empty-state">No checklist items are linked to this email.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 4. Append-Only Decision Audit History Log -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Decision Audit History Log</h2>
+      <span class="badge badge-neutral">{{ decision_history|length }} historical record(s)</span>
+    </div>
+    <div class="card-body" style="padding: 0;">
+      {% if decision_history %}
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date / Time</th>
+                <th>Project Item</th>
+                <th>Suggested Status</th>
+                <th>Final Status</th>
+                <th>Evidence Sentence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for entry in decision_history %}
+                <tr>
+                  <td style="white-space: nowrap;">{{ entry.decision_date }}</td>
+                  <td style="font-weight: 600;">{{ entry.item_name }}</td>
+                  <td>
+                    <span class="badge {{ status_badge_class(entry.suggested_status) }}">
+                      {{ entry.suggested_status }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="badge {{ status_badge_class(entry.final_status) }}">
+                      {{ entry.final_status }}
+                    </span>
+                    {% if entry.suggested_status != entry.final_status %}
+                      <span class="override-tag" title="Human reviewer changed the analyzer's suggestion">Human Override</span>
+                    {% endif %}
+                  </td>
+                  <td style="max-width: 340px;">
+                    {% if entry.evidence_sentence %}
+                      <span class="evidence-quote">&ldquo;{{ entry.evidence_sentence }}&rdquo;</span>
+                    {% else %}
+                      <span class="text-muted">Manual update (no evidence text)</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">
+          No decisions recorded yet. Paste a reply above or choose statuses manually and click <strong>Save Decisions</strong>.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 5. Follow-up Draft Section (Unresolved Items Only) -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Step 3: Follow-up Draft Generator</h2>
+      {% if all_approved %}
+        <span class="badge badge-all-approved">All Items Approved</span>
+      {% else %}
+        <span class="badge badge-pending">{{ unresolved_count }} unresolved item(s)</span>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if all_approved %}
+        <div class="alert alert-success" style="margin: 0;">
+          <span>
+            <strong>No follow-up needed:</strong> Every tracked checklist item has been marked as Approved.
+          </span>
+        </div>
+      {% else %}
+        <p class="text-muted" style="margin-top: 0;">
+          Generate an editable follow-up draft containing <strong>only</strong> unresolved items
+          (<em>Pending</em> and <em>Change Requested</em>). Approved items are automatically excluded.
+        </p>
+
+        <form method="POST" action="{{ url_for('email_detail', email_id=email.email_id) }}" style="margin-bottom: 18px;">
+          <input type="hidden" name="action" value="generate_followup" />
+          <button type="submit" class="btn btn-accent">
+            Generate Follow-up Draft ({{ unresolved_count }} item{{ 's' if unresolved_count != 1 else '' }})
+          </button>
+        </form>
+
+        {% if followups %}
+          {% set latest_followup = followups[0] %}
+          <div class="form-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
+              <label for="latest-followup-draft" class="form-label" style="margin: 0;">
+                Latest Editable Follow-up Draft
+                <span class="text-muted" style="font-weight: 400;">(created {{ latest_followup.created_date }})</span>
+              </label>
+              <button type="button" id="copy-draft-btn" class="btn btn-secondary btn-sm">
+                Copy Draft
+              </button>
+            </div>
+            <textarea
+              id="latest-followup-draft"
+              class="form-control"
+              rows="11"
+            >{{ latest_followup.draft_message }}</textarea>
+            <div id="copy-draft-feedback" class="form-hint" style="color: #166534; display: none;">
+              Copied draft to clipboard!
+            </div>
+          </div>
+
+          {% if followups|length > 1 %}
+            <details class="mt-2">
+              <summary style="cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--navy-primary);">
+                View {{ followups|length - 1 }} earlier saved follow-up draft(s)
+              </summary>
+              <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+                {% for past in followups[1:] %}
+                  <div class="message-box">
+                    <div class="text-muted" style="font-size: 0.76rem; margin-bottom: 6px;">
+                      Draft #{{ past.followup_id }} &bull; {{ past.created_date }}
+                    </div>
+                    {{ past.draft_message }}
+                  </div>
+                {% endfor %}
+              </div>
+            </details>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% endblock %}

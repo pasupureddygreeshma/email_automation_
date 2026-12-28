@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Secure Email Tracker{% endblock %} | Decision Management System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">SE</div>
+        <div>
+          <div class="brand-title">Secure Email Tracker</div>
+          <div class="brand-subtitle">Decision Tracking System</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Primary navigation">
+        <a href="{{ url_for('dashboard') }}"
+           class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('compose') }}"
+           class="nav-link {% if request.endpoint == 'compose' %}active{% endif %}">
+          <span class="nav-dot" aria-hidden="true"></span>
+          <span>Compose Email</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-note-title">Security Posture</div>
+        <p class="sidebar-note">
+          Prototype uses parameterized SQL, CSV validation, and environment-based SMTP settings.
+          Add authentication &amp; HTTPS before production use.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <h1 class="page-title">{% block page_title %}Overview{% endblock %}</h1>
+          <p class="page-subtitle">{% block page_subtitle %}Secure Email Automation &amp; Item-Level Decision Tracking{% endblock %}</p>
+        </div>
+
+        <div class="topbar-actions">
+          {% if is_demo_mode|default(true) %}
+            <span class="mode-badge mode-demo" title="Emails are recorded locally without connecting to an external mail server.">
+              Demo / Simulated Send Mode
+            </span>
+          {% else %}
+            <span class="mode-badge mode-smtp" title="Sending emails using configured SMTP environment variables.">
+              Live SMTP Mode
+            </span>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Flask Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-container" role="status" aria-live="polite">
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">
+                  <span>{{ message }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="app-footer">
+        <span>
+          <strong>Reminder:</strong> Sending an email never marks items as approved. All reply suggestions require human review.
+        </span>
+        <span class="footer-right">
+          Prototype Mode &bull; Foundational validation &amp; safe credential handling (no auth/HTTPS yet)
+        </span>
+      </footer>
+    </div>
+  </div>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
