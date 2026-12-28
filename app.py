@@ -8,6 +8,7 @@ Implemented routes:
 - GET  /pdf/<filename>    : Safe download/preview for generated PDF checklists
 """
 
+import os
 from pathlib import Path
 
 from flask import (
@@ -411,4 +412,5 @@ def download_pdf(filename: str):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_enabled = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("true", "1", "yes")
+    app.run(debug=debug_enabled)
