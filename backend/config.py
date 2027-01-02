@@ -12,7 +12,7 @@ import logging
 import os
 from pathlib import Path
 
-# Root directory of the Flask project (secure_email_tracker/)
+# Backend root directory (secure_email_tracker/backend/)
 BASE_DIR = Path(__file__).resolve().parent
 
 

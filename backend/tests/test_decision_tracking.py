@@ -236,7 +236,7 @@ def test_full_end_to_end_workflow(isolated_env):
         follow_redirects=True,
     )
     # Audit trail must now hold 6 total rows (never overwritten)
-    assert len(database.get_decision_history_for_email(email_id, db_path=db_path)) == 6
+    assert  len(database.get_decision_history_for_email(email_id, db_path=db_path)) == 6
 
     r_dash_done = client.get("/")
     assert b"All Items Approved" in r_dash_done.data

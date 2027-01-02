@@ -9,7 +9,15 @@ Implemented routes:
 """
 
 import os
+import sys
 from pathlib import Path
+
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+TEMPLATE_FOLDER = os.path.normpath(os.path.join(BACKEND_DIR, "..", "frontend", "templates"))
+STATIC_FOLDER = os.path.normpath(os.path.join(BACKEND_DIR, "..", "frontend", "static"))
 
 from flask import (
     Flask,
@@ -36,7 +44,11 @@ Config.ensure_directories()
 logger = configure_logging()
 database.init_db()
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=TEMPLATE_FOLDER,
+    static_folder=STATIC_FOLDER,
+)
 app.config["SECRET_KEY"] = Config.SECRET_KEY
 app.config["MAX_CONTENT_LENGTH"] = Config.MAX_CONTENT_LENGTH
 app.config["UPLOAD_FOLDER"] = str(Config.UPLOAD_FOLDER)
